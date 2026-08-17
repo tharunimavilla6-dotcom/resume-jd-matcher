@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Resume / JD Matcher</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --border: #262b36;
+    --text: #e8eaed;
+    --muted: #8b93a3;
+    --accent: #6ea8fe;
+    --good: #3fb950;
+    --bad: #f85149;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    padding: 24px 32px;
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  main {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 24px 32px 64px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+  label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 6px; }
+  textarea, input[type=text] {
+    width: 100%;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 14px;
+    font-family: inherit;
+    resize: vertical;
+  }
+  textarea { min-height: 220px; }
+  .field { margin-bottom: 16px; }
+  button {
+    background: var(--accent);
+    color: #0b1220;
+    border: none;
+    font-weight: 600;
+    padding: 12px 20px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  button:disabled { opacity: 0.5; cursor: default; }
+  #result { margin-top: 28px; }
+  .score-row { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+  .score-circle {
+    width: 84px; height: 84px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: 700;
+    border: 4px solid var(--accent);
+  }
+  .backend-tag {
+    font-size: 12px; color: var(--muted);
+    background: var(--panel); border: 1px solid var(--border);
+    padding: 3px 8px; border-radius: 999px;
+  }
+  .skills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; }
+  .pill.match { background: rgba(63,185,80,0.15); color: var(--good); border: 1px solid rgba(63,185,80,0.4); }
+  .pill.gap { background: rgba(248,81,73,0.15); color: var(--bad); border: 1px solid rgba(248,81,73,0.4); }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 18px; margin-bottom: 16px;
+  }
+  .panel h3 { margin: 0 0 10px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  ul.bullets { margin: 0; padding-left: 18px; }
+  ul.bullets li { margin-bottom: 6px; font-size: 14px; line-height: 1.5; }
+  #history { margin-top: 40px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Resume / JD Matcher</h1>
+  <p>Paste a resume and a job description to get a fit score, skill-gap breakdown, and suggested edits.</p>
+</header>
+<main>
+  <div class="field">
+    <label for="jdTitle">Job title / company (optional)</label>
+    <input type="text" id="jdTitle" placeholder="e.g. Senior Software Engineer — Acme Corp" />
+  </div>
+  <div class="grid">
+    <div class="field">
+      <label for="resume">Your resume</label>
+      <textarea id="resume" placeholder="Paste your resume text here..."></textarea>
+    </div>
+    <div class="field">
+      <label for="jd">Job description</label>
+      <textarea id="jd" placeholder="Paste the job description here..."></textarea>
+    </div>
+  </div>
+  <button id="matchBtn" onclick="runMatch()">Match</button>
+
+  <div id="result"></div>
+  <div id="history"></div>
+</main>
+
+<script>
+const API = "";
+
+async function runMatch() {
+  const resume = document.getElementById('resume').value.trim();
+  const jd = document.getElementById('jd').value.trim();
+  const jdTitle = document.getElementById('jdTitle').value.trim();
+  const btn = document.getElementById('matchBtn');
+
+  if (!resume || !jd) {
+    alert("Please paste both a resume and a job description.");
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Matching...";
+
+  try {
+    const res = await fetch(`${API}/api/match`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resume_text: resume, jd_text: jd, jd_title: jdTitle }),
+    });
+    const data = await res.json();
+    renderResult(data);
+    loadHistory();
+  } catch (e) {
+    alert("Something went wrong: " + e);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Match";
+  }
+}
+
+function renderResult(data) {
+  const el = document.getElementById('result');
+  const matchedPills = data.matched_skills.map(s => `<span class="pill match">${s}</span>`).join('');
+  const missingPills = data.missing_skills.map(s => `<span class="pill gap">${s}</span>`).join('');
+  const bullets = data.suggested_bullets.map(b => `<li>${b}</li>`).join('');
+
+  el.innerHTML = `
+    <div class="score-row">
+      <div class="score-circle">${data.score}%</div>
+      <div>
+        <div style="font-size:14px;color:var(--muted)">Fit score</div>
+        <div class="backend-tag">embedding: ${data.embedding_backend}</div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Matched skills (${data.matched_skills.length})</h3>
+      <div class="skills">${matchedPills || '<span style="color:var(--muted)">None found</span>'}</div>
+    </div>
+    <div class="panel">
+      <h3>Gaps (${data.missing_skills.length})</h3>
+      <div class="skills">${missingPills || '<span style="color:var(--muted)">None — full coverage</span>'}</div>
+    </div>
+    <div class="panel">
+      <h3>Suggestions</h3>
+      <ul class="bullets">${bullets}</ul>
+    </div>
+  `;
+}
+
+async function loadHistory() {
+  const res = await fetch(`${API}/api/history`);
+  const rows = await res.json();
+  const el = document.getElementById('history');
+  if (!rows.length) { el.innerHTML = ""; return; }
+  const trs = rows.map(r => `
+    <tr>
+      <td>${r.jd_title || "—"}</td>
+      <td>${r.score}%</td>
+      <td>${r.matched_skills.length}</td>
+      <td>${r.missing_skills.length}</td>
+      <td>${new Date(r.created_at).toLocaleString()}</td>
+    </tr>
+  `).join('');
+  el.innerHTML = `
+    <h3 style="color:var(--muted);font-size:14px;text-transform:uppercase;letter-spacing:0.04em;">Recent matches</h3>
+    <table>
+      <thead><tr><th>Job</th><th>Score</th><th>Matched</th><th>Gaps</th><th>When</th></tr></thead>
+      <tbody>${trs}</tbody>
+    </table>
+  `;
+}
+
+loadHistory();
+</script>
+</body>
+</html>
